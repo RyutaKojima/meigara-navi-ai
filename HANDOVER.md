@@ -132,5 +132,5 @@ JQUANTS_REFRESH_TOKEN="<token>" npx tsx scripts/fetch-jquants.ts
 
 ## 7. 注意事項
 - `public/data/stocks.json` の数値は MVP 検証用のサンプルデータです。本番利用時は `scripts/fetch-jquants.ts` 等で最新データへ置き換え、`src/lib/db.ts` の `STOCKS_CACHE_VERSION` を更新してください。
-- 使用モデルは画面の「APIキー設定」モーダルから `gemini-2.5-flash` / `gemini-2.5-pro` / `gemini-4-hydrogen` 等へ切り替え可能です。
+- 使用モデルは画面の「APIキー設定」モーダルから `gemini-2.5-flash` / `gemini-2.5-pro` / `gemini-4-hydrogen` / `gemini-4-helium` 等へ切り替え可能です（`models/` プレフィックス付き入力は自動正規化されます）。
 - APIキーは各ブラウザの `localStorage` に保存されるため、共有PCで利用した後は「キーを削除」ボタンから削除してください。

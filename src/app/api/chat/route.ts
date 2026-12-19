@@ -40,10 +40,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const model =
+  const rawModel =
     request.headers.get("x-gemini-model")?.trim() ||
     process.env.GEMINI_MODEL?.trim() ||
     DEFAULT_MODEL;
+  const model = rawModel.replace(/^models\//, "") || DEFAULT_MODEL;
+  const isGemini4ThinkingModel = model.startsWith("gemini-4-");
 
   try {
     const ai = new GoogleGenAI({ apiKey });
@@ -53,7 +55,7 @@ export async function POST(request: Request) {
       config: {
         systemInstruction: buildSystemPrompt(body.profile),
         tools: [{ functionDeclarations: [screenStocksDeclaration] }],
-        temperature: 0.4,
+        ...(isGemini4ThinkingModel ? {} : { temperature: 0.4 }),
       },
     });
 
