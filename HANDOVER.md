@@ -130,6 +130,10 @@ npm run build
 JQUANTS_REFRESH_TOKEN="<token>" npx tsx scripts/fetch-jquants.ts
 ```
 
+### PR 作成ワークフロー
+- 実装と上記検証（`npx tsc --noEmit` / `npm run lint` / `npm run build`）が完了したら、追加指示を待たずにフィーチャーブランチ作成 → コミット → プッシュ → `main` 向け Pull Request 作成まで自律的に進めます（詳細は `AGENTS.md` を参照）。
+
+
 ## 7. 注意事項
 - `public/data/stocks.json` の数値は MVP 検証用のサンプルデータです。本番利用時は `scripts/fetch-jquants.ts` 等で最新データへ置き換え、`src/lib/db.ts` の `STOCKS_CACHE_VERSION` を更新してください。
 - 使用モデルは画面の「APIキー設定」モーダルから `gemini-2.5-flash` / `gemini-2.5-pro` / `gemini-4-hydrogen` / `gemini-4-helium` 等へ切り替え可能です（`models/` プレフィックス付き入力は自動正規化されます）。

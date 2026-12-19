@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CloudOff, Save } from "lucide-react";
+import { Check, Save } from "lucide-react";
 import {
   INVESTMENT_HORIZON_LABELS,
   PRIORITY_OPTIONS,
@@ -192,13 +192,6 @@ export function ProfilePanel({ profile, onSaveProfile }: ProfilePanelProps) {
           </>
         )}
       </button>
-
-      <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
-        <CloudOff className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-        <span>
-          現在はブラウザ内のみに保存されます（Google Drive同期は次フェーズ対応予定）。
-        </span>
-      </div>
     </form>
   );
 }

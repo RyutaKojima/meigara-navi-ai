@@ -43,7 +43,100 @@ export interface SyncAdapter {
   push(snapshot: SyncSnapshot): Promise<SyncPushResult>;
 }
 
-const LAST_SYNC_KEY = "meigara-navi-ai:last-sync-at";
+export const LAST_SYNC_KEY = "meigara-navi-ai:last-sync-at";
+
+export interface MergeStats {
+  mergedProfiles: number;
+  mergedChats: number;
+  mergedWatchlist: number;
+}
+
+export function getLastSyncedAt(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LAST_SYNC_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setLastSyncedAt(timestamp: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LAST_SYNC_KEY, String(timestamp));
+  } catch {
+    // localStorage が無効な環境では無視
+  }
+}
+
+/**
+ * ローカルとリモートのスナップショットを各レコードの `updatedAt` ベース
+ * （Last-Write-Wins）でマージした純粋なスナップショットと更新件数を返す。
+ */
+export function mergeSnapshots(
+  local: SyncSnapshot,
+  remote: SyncSnapshot
+): { merged: SyncSnapshot; stats: MergeStats } {
+  let mergedProfiles = 0;
+  let profile: UserProfile | null = local.profile;
+
+  if (remote.profile) {
+    if (!local.profile || remote.profile.updatedAt > local.profile.updatedAt) {
+      profile = remote.profile;
+      mergedProfiles = 1;
+    }
+  }
+
+  const chatMap = new Map<string, ChatMessageRecord>();
+  for (const localChat of local.chats) {
+    chatMap.set(localChat.id, localChat);
+  }
+  let mergedChats = 0;
+  for (const remoteChat of remote.chats) {
+    const existing = chatMap.get(remoteChat.id);
+    if (!existing || remoteChat.updatedAt > existing.updatedAt) {
+      chatMap.set(remoteChat.id, remoteChat);
+      mergedChats += 1;
+    }
+  }
+  const chats = Array.from(chatMap.values()).sort(
+    (a, b) => a.createdAt - b.createdAt
+  );
+
+  const watchlistMap = new Map<string, WatchlistItem>();
+  for (const localItem of local.watchlist) {
+    watchlistMap.set(localItem.id, localItem);
+  }
+  let mergedWatchlist = 0;
+  for (const remoteItem of remote.watchlist) {
+    const existing = watchlistMap.get(remoteItem.id);
+    if (!existing || remoteItem.updatedAt > existing.updatedAt) {
+      watchlistMap.set(remoteItem.id, remoteItem);
+      mergedWatchlist += 1;
+    }
+  }
+  const watchlist = Array.from(watchlistMap.values()).sort(
+    (a, b) => a.createdAt - b.createdAt
+  );
+
+  return {
+    merged: {
+      schemaVersion: 1,
+      exportedAt: Date.now(),
+      profile,
+      chats,
+      watchlist,
+    },
+    stats: {
+      mergedProfiles,
+      mergedChats,
+      mergedWatchlist,
+    },
+  };
+}
 
 /**
  * ローカルの IndexedDB から同期対象テーブルをスナップショットとして書き出す。
@@ -70,7 +163,7 @@ export async function exportLocalSnapshot(): Promise<SyncSnapshot> {
  */
 export async function importLocalSnapshot(
   remote: SyncSnapshot
-): Promise<{ mergedProfiles: number; mergedChats: number; mergedWatchlist: number }> {
+): Promise<MergeStats> {
   let mergedProfiles = 0;
   let mergedChats = 0;
   let mergedWatchlist = 0;
@@ -101,9 +194,7 @@ export async function importLocalSnapshot(
     }
   });
 
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
-  }
+  setLastSyncedAt(Date.now());
 
   return { mergedProfiles, mergedChats, mergedWatchlist };
 }
@@ -115,14 +206,10 @@ export async function importLocalSnapshot(
 export const localSyncAdapter: SyncAdapter = {
   provider: "local",
   async getStatus() {
-    const raw =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(LAST_SYNC_KEY)
-        : null;
     return {
       provider: "local",
       connected: false,
-      lastSyncedAt: raw ? Number(raw) : null,
+      lastSyncedAt: getLastSyncedAt(),
       message: "ブラウザ内保存（Google Drive同期は未接続）",
     };
   },
@@ -134,9 +221,7 @@ export const localSyncAdapter: SyncAdapter = {
   },
   async push() {
     const now = Date.now();
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(LAST_SYNC_KEY, String(now));
-    }
+    setLastSyncedAt(now);
     return { pushedAt: now };
   },
 };
