@@ -1,0 +1,96 @@
+import { NextResponse } from "next/server";
+import { GoogleGenAI, type Content } from "@google/genai";
+import { buildSystemPrompt } from "@/lib/systemPrompt";
+import { screenStocksDeclaration } from "@/lib/tools";
+import type { UserProfile } from "@/types/user";
+
+const DEFAULT_MODEL = "gemini-2.5-flash";
+
+interface ChatApiRequestBody {
+  contents?: Content[];
+  profile?: UserProfile | null;
+}
+
+export async function POST(request: Request) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return NextResponse.json(
+      {
+        error:
+          "サーバー側の環境変数 GEMINI_API_KEY が設定されていません。.env.local に GEMINI_API_KEY を設定して再起動してください。",
+      },
+      { status: 503 }
+    );
+  }
+
+  let body: ChatApiRequestBody;
+  try {
+    body = (await request.json()) as ChatApiRequestBody;
+  } catch {
+    return NextResponse.json(
+      { error: "リクエスト形式（JSON）が正しくありません。" },
+      { status: 400 }
+    );
+  }
+
+  if (!Array.isArray(body.contents) || body.contents.length === 0) {
+    return NextResponse.json(
+      { error: "会話履歴（contents）が空です。" },
+      { status: 400 }
+    );
+  }
+
+  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model,
+      contents: body.contents,
+      config: {
+        systemInstruction: buildSystemPrompt(body.profile),
+        tools: [{ functionDeclarations: [screenStocksDeclaration] }],
+        temperature: 0.4,
+      },
+    });
+
+    const candidateContent = response.candidates?.[0]?.content ?? null;
+    const functionCalls = response.functionCalls;
+
+    if (functionCalls && functionCalls.length > 0) {
+      const firstCall = functionCalls[0];
+      return NextResponse.json({
+        type: "function_call",
+        model,
+        functionCall: {
+          id: firstCall.id,
+          name: firstCall.name ?? "",
+          args: firstCall.args ?? {},
+        },
+        modelContent: candidateContent,
+      });
+    }
+
+    const text =
+      response.text?.trim() ||
+      "回答テキストを生成できませんでした。条件や質問表現を変えてもう一度お試しください。";
+
+    return NextResponse.json({
+      type: "text",
+      model,
+      text,
+      modelContent: candidateContent,
+    });
+  } catch (err) {
+    console.error("[/api/chat] Gemini API error:", err);
+    const message =
+      err instanceof Error ? err.message : "不明なエラーが発生しました。";
+    return NextResponse.json(
+      {
+        error: `AI応答の取得中にエラーが発生しました（モデル: ${model}）。しばらく置いてから再度お試しください。`,
+        detail: process.env.NODE_ENV === "development" ? message : undefined,
+      },
+      { status: 502 }
+    );
+  }
+}

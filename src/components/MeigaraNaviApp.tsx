@@ -1,0 +1,313 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Bookmark, SlidersHorizontal } from "lucide-react";
+import { runChatTurn } from "@/lib/chatClient";
+import {
+  addChatMessage,
+  clearChatMessages,
+  db,
+  ensureStocksLoaded,
+  getOrCreateProfile,
+  removeWatchlistItem,
+  saveProfile,
+  updateWatchlistReason,
+  upsertWatchlistItem,
+} from "@/lib/db";
+import type { Stock } from "@/types/stock";
+import {
+  DEFAULT_PROFILE_ID,
+  DEFAULT_SESSION_ID,
+  type UserProfile,
+  type WatchlistItem,
+} from "@/types/user";
+import { ChatPanel } from "./ChatPanel";
+import { Header, type ActiveTab } from "./Header";
+import { ProfilePanel } from "./ProfilePanel";
+import { WatchlistPanel } from "./WatchlistPanel";
+
+export function MeigaraNaviApp() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>("chat");
+  const [desktopSideTab, setDesktopSideTab] = useState<"watchlist" | "profile">(
+    "watchlist"
+  );
+  const [stockCount, setStockCount] = useState(0);
+  const [stocksLoading, setStocksLoading] = useState(true);
+  const [stocksError, setStocksError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [statusText, setStatusText] = useState("");
+  const [chatError, setChatError] = useState<string | null>(null);
+
+  // IndexedDB からのリアクティブ購読
+  const messages = useLiveQuery(
+    () =>
+      db.chats
+        .where("sessionId")
+        .equals(DEFAULT_SESSION_ID)
+        .sortBy("createdAt"),
+    [],
+    []
+  );
+
+  const watchlistItems = useLiveQuery(
+    () => db.watchlist.orderBy("updatedAt").reverse().toArray(),
+    [],
+    []
+  );
+
+  const profile = useLiveQuery(
+    () => db.profile.get(DEFAULT_PROFILE_ID),
+    [],
+    undefined
+  );
+
+  const watchlistMap = useMemo(() => {
+    const map = new Map<string, WatchlistItem>();
+    for (const item of watchlistItems) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [watchlistItems]);
+
+  // 初回アクセス時に銘柄データJSONを IndexedDB へキャッシュし、初期プロフィールを作成
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [loaded] = await Promise.all([
+          ensureStocksLoaded(),
+          getOrCreateProfile(),
+        ]);
+        if (!active) return;
+        setStockCount(loaded.count);
+        setStocksError(null);
+      } catch (err) {
+        if (!active) return;
+        setStocksError(
+          err instanceof Error
+            ? err.message
+            : "銘柄データの読み込みに失敗しました。"
+        );
+      } finally {
+        if (active) setStocksLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSend = useCallback(
+    async (text: string) => {
+      if (sending) return;
+      setSending(true);
+      setChatError(null);
+      setStatusText("送信しています…");
+      setActiveTab("chat");
+
+      try {
+        const historySnapshot = [...messages];
+        await addChatMessage({
+          role: "user",
+          content: text,
+        });
+
+        const result = await runChatTurn({
+          history: historySnapshot,
+          userText: text,
+          profile: profile ?? null,
+          onStatusChange: setStatusText,
+        });
+
+        await addChatMessage({
+          role: "assistant",
+          content: result.assistantText,
+          screeningCriteria: result.screeningCriteria,
+          screeningBadges: result.screeningBadges,
+          screeningResults: result.screeningResults,
+          totalMatched: result.totalMatched,
+        });
+      } catch (err) {
+        setChatError(
+          err instanceof Error
+            ? err.message
+            : "チャットの処理中にエラーが発生しました。"
+        );
+      } finally {
+        setSending(false);
+        setStatusText("");
+      }
+    },
+    [messages, profile, sending]
+  );
+
+  const handleClearChat = useCallback(async () => {
+    setChatError(null);
+    await clearChatMessages(DEFAULT_SESSION_ID);
+  }, []);
+
+  const handleSaveWatchlist = useCallback(
+    async (stock: Stock, reason: string) => {
+      await upsertWatchlistItem(stock, reason);
+    },
+    []
+  );
+
+  const handleUpdateWatchlistReason = useCallback(
+    async (id: string, reason: string) => {
+      await updateWatchlistReason(id, reason);
+    },
+    []
+  );
+
+  const handleRemoveWatchlist = useCallback(async (id: string) => {
+    await removeWatchlistItem(id);
+  }, []);
+
+  const handleSaveProfile = useCallback(
+    async (updates: Omit<UserProfile, "id" | "updatedAt">) => {
+      await saveProfile(updates);
+    },
+    []
+  );
+
+  const handleAskAboutStock = useCallback(
+    (stock: Stock) => {
+      void handleSend(
+        `${stock.name}（${stock.code}）について、現在の指標から見える強みと、数値だけでは見えない懸念点・リスク、決算で確認すべきポイントを初心者向けに教えてください。`
+      );
+    },
+    [handleSend]
+  );
+
+  const handleAskAboutWatchlistItem = useCallback(
+    (item: WatchlistItem) => {
+      void handleSend(
+        `ウォッチリストに保存した ${item.stockName}（${item.stockCode}）の${
+          item.reason ? `「${item.reason}」という視点も含めて、` : ""
+        }確認すべきリスクや決算の注目ポイントを整理してください。`
+      );
+    },
+    [handleSend]
+  );
+
+  const handleSelectMobileTab = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    if (tab === "watchlist" || tab === "profile") {
+      setDesktopSideTab(tab);
+    }
+  };
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-[#F8FAFC]">
+      <Header
+        stockCount={stockCount}
+        watchlistCount={watchlistItems.length}
+        activeTab={activeTab}
+        onSelectTab={handleSelectMobileTab}
+        stocksLoading={stocksLoading}
+      />
+
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-3 py-3 sm:px-6 sm:py-4">
+        {stocksError && (
+          <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
+            銘柄データの初期化エラー: {stocksError}
+          </div>
+        )}
+
+        <div className="grid flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:h-[calc(100dvh-96px)]">
+          {/* 左メイン：チャットUI */}
+          <div
+            className={`${
+              activeTab === "chat" ? "flex" : "hidden"
+            } lg:flex min-h-0 flex-col`}
+          >
+            <ChatPanel
+              messages={messages}
+              watchlistMap={watchlistMap}
+              loading={sending}
+              statusText={statusText}
+              errorText={chatError}
+              onSend={handleSend}
+              onClearChat={handleClearChat}
+              onSaveWatchlist={handleSaveWatchlist}
+              onRemoveWatchlist={handleRemoveWatchlist}
+              onAskAboutStock={handleAskAboutStock}
+              stocksReady={!stocksLoading && stockCount > 0}
+            />
+          </div>
+
+          {/* 右サイドバー（デスクトップ）／タブパネル（モバイル） */}
+          <aside
+            className={`${
+              activeTab !== "chat" ? "flex" : "hidden"
+            } lg:flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm`}
+          >
+            {/* デスクトップ用サイドタブ */}
+            <div className="hidden grid-cols-2 border-b border-slate-200 bg-slate-50/70 lg:grid">
+              <button
+                type="button"
+                onClick={() => setDesktopSideTab("watchlist")}
+                className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${
+                  desktopSideTab === "watchlist"
+                    ? "border-b-2 border-[#1E3A5F] bg-white text-[#1E3A5F]"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <Bookmark className="h-3.5 w-3.5" />
+                <span>ウォッチリスト</span>
+                {watchlistItems.length > 0 && (
+                  <span className="rounded-full bg-[#0D9488]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#0D9488] tabular-nums">
+                    {watchlistItems.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopSideTab("profile")}
+                className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${
+                  desktopSideTab === "profile"
+                    ? "border-b-2 border-[#1E3A5F] bg-white text-[#1E3A5F]"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>投資方針設定</span>
+              </button>
+            </div>
+
+            <div className="thin-scrollbar flex-1 overflow-y-auto bg-slate-50/40">
+              {/* デスクトップでは desktopSideTab、モバイルでは activeTab で表示切替 */}
+              <div
+                className={`${
+                  activeTab === "watchlist" ? "block" : "hidden"
+                } ${desktopSideTab === "watchlist" ? "lg:block" : "lg:hidden"}`}
+              >
+                <WatchlistPanel
+                  items={watchlistItems}
+                  onUpdateReason={handleUpdateWatchlistReason}
+                  onRemove={handleRemoveWatchlist}
+                  onAskAboutWatchlistItem={handleAskAboutWatchlistItem}
+                />
+              </div>
+
+              <div
+                className={`${
+                  activeTab === "profile" ? "block" : "hidden"
+                } ${desktopSideTab === "profile" ? "lg:block" : "lg:hidden"}`}
+              >
+                <ProfilePanel
+                  key={profile?.updatedAt ?? 0}
+                  profile={profile ?? null}
+                  onSaveProfile={handleSaveProfile}
+                />
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+  );
+}
