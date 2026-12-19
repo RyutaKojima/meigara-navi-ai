@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Bookmark, SlidersHorizontal } from "lucide-react";
+import { getStoredApiKey } from "@/lib/apiKeyStorage";
 import { runChatTurn } from "@/lib/chatClient";
 import {
   addChatMessage,
@@ -22,6 +23,7 @@ import {
   type UserProfile,
   type WatchlistItem,
 } from "@/types/user";
+import { ApiKeyModal } from "./ApiKeyModal";
 import { ChatPanel } from "./ChatPanel";
 import { Header, type ActiveTab } from "./Header";
 import { ProfilePanel } from "./ProfilePanel";
@@ -38,6 +40,8 @@ export function MeigaraNaviApp() {
   const [sending, setSending] = useState(false);
   const [statusText, setStatusText] = useState("");
   const [chatError, setChatError] = useState<string | null>(null);
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
 
   // IndexedDB からのリアクティブ購読
   const messages = useLiveQuery(
@@ -81,6 +85,7 @@ export function MeigaraNaviApp() {
         ]);
         if (!active) return;
         setStockCount(loaded.count);
+        setHasApiKey(Boolean(getStoredApiKey()));
         setStocksError(null);
       } catch (err) {
         if (!active) return;
@@ -102,6 +107,11 @@ export function MeigaraNaviApp() {
   const handleSend = useCallback(
     async (text: string) => {
       if (sending) return;
+      if (!getStoredApiKey()) {
+        setHasApiKey(false);
+        setApiKeyModalOpen(true);
+        return;
+      }
       setSending(true);
       setChatError(null);
       setStatusText("送信しています…");
@@ -208,6 +218,8 @@ export function MeigaraNaviApp() {
         activeTab={activeTab}
         onSelectTab={handleSelectMobileTab}
         stocksLoading={stocksLoading}
+        hasApiKey={hasApiKey}
+        onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
       />
 
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-3 py-3 sm:px-6 sm:py-4">
@@ -236,6 +248,8 @@ export function MeigaraNaviApp() {
               onRemoveWatchlist={handleRemoveWatchlist}
               onAskAboutStock={handleAskAboutStock}
               stocksReady={!stocksLoading && stockCount > 0}
+              hasApiKey={hasApiKey}
+              onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
             />
           </div>
 
@@ -308,6 +322,15 @@ export function MeigaraNaviApp() {
           </aside>
         </div>
       </main>
+
+      <ApiKeyModal
+        open={apiKeyModalOpen}
+        onClose={() => setApiKeyModalOpen(false)}
+        onChange={(nextHasKey) => {
+          setHasApiKey(nextHasKey);
+          if (nextHasKey) setChatError(null);
+        }}
+      />
     </div>
   );
 }

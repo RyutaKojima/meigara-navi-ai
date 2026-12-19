@@ -12,14 +12,14 @@ interface ChatApiRequestBody {
 }
 
 export async function POST(request: Request) {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = request.headers.get("x-gemini-api-key")?.trim();
   if (!apiKey) {
     return NextResponse.json(
       {
         error:
-          "サーバー側の環境変数 GEMINI_API_KEY が設定されていません。.env.local に GEMINI_API_KEY を設定して再起動してください。",
+          "Gemini APIキーが設定されていません。画面右上の「APIキー設定」からご自身の Gemini API キーを入力してください。",
       },
-      { status: 503 }
+      { status: 401 }
     );
   }
 
@@ -40,7 +40,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const model =
+    request.headers.get("x-gemini-model")?.trim() ||
+    process.env.GEMINI_MODEL?.trim() ||
+    DEFAULT_MODEL;
 
   try {
     const ai = new GoogleGenAI({ apiKey });
