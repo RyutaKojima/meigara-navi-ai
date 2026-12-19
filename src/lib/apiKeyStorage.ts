@@ -9,7 +9,12 @@ export const GEMINI_MODEL_PRESETS = [
   "gemini-2.5-flash",
   "gemini-2.5-pro",
   "gemini-4-hydrogen",
+  "gemini-4-helium",
 ] as const;
+
+export function normalizeModelName(raw: string): string {
+  return raw.trim().replace(/^models\//, "");
+}
 
 export function getStoredApiKey(): string {
   if (typeof window === "undefined") return "";
@@ -38,8 +43,8 @@ export function clearStoredApiKey(): void {
 export function getStoredModel(): string {
   if (typeof window === "undefined") return DEFAULT_GEMINI_MODEL;
   try {
-    const raw = window.localStorage.getItem(GEMINI_MODEL_STORAGE_KEY)?.trim();
-    return raw || DEFAULT_GEMINI_MODEL;
+    const raw = window.localStorage.getItem(GEMINI_MODEL_STORAGE_KEY) ?? "";
+    return normalizeModelName(raw) || DEFAULT_GEMINI_MODEL;
   } catch {
     return DEFAULT_GEMINI_MODEL;
   }
@@ -47,10 +52,10 @@ export function getStoredModel(): string {
 
 export function saveStoredModel(model: string): void {
   if (typeof window === "undefined") return;
-  const trimmed = model.trim();
-  if (!trimmed) {
+  const normalized = normalizeModelName(model);
+  if (!normalized) {
     window.localStorage.removeItem(GEMINI_MODEL_STORAGE_KEY);
     return;
   }
-  window.localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, trimmed);
+  window.localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, normalized);
 }
