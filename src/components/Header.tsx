@@ -4,6 +4,7 @@ import {
   Bookmark,
   Compass,
   Database,
+  KeyRound,
   MessageSquare,
   SlidersHorizontal,
 } from "lucide-react";
@@ -16,6 +17,8 @@ interface HeaderProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   stocksLoading: boolean;
+  hasApiKey: boolean;
+  onOpenApiKeyModal: () => void;
 }
 
 export function Header({
@@ -24,6 +27,8 @@ export function Header({
   activeTab,
   onSelectTab,
   stocksLoading,
+  hasApiKey,
+  onOpenApiKeyModal,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -44,7 +49,7 @@ export function Header({
 
         <div className="flex items-center gap-2">
           <div
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 tabular-nums"
+            className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 tabular-nums sm:inline-flex"
             title="ブラウザ内IndexedDBにキャッシュされたサンプル銘柄数"
           >
             <Database className="h-3.5 w-3.5 text-[#0D9488]" />
@@ -52,6 +57,20 @@ export function Header({
               {stocksLoading ? "読込中..." : `${stockCount}銘柄キャッシュ`}
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenApiKeyModal}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+              hasApiKey
+                ? "border-[#0D9488]/30 bg-[#F0FDFA] text-[#0F766E] hover:bg-[#CCFBF1]/70"
+                : "border-amber-300 bg-[#FFFBEB] text-[#92400E] hover:bg-amber-100/80"
+            }`}
+            title="Gemini APIキーの設定（ブラウザ localStorage に保存）"
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0" />
+            <span>{hasApiKey ? "APIキー設定済" : "APIキー未設定"}</span>
+          </button>
         </div>
       </div>
 

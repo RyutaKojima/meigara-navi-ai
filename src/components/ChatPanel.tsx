@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Compass,
   Filter,
+  KeyRound,
   Loader2,
   RotateCcw,
   SendHorizontal,
@@ -28,6 +29,8 @@ interface ChatPanelProps {
   onRemoveWatchlist: (id: string) => Promise<void>;
   onAskAboutStock: (stock: Stock) => void;
   stocksReady: boolean;
+  hasApiKey: boolean;
+  onOpenApiKeyModal: () => void;
 }
 
 const STARTER_PROMPTS = [
@@ -69,6 +72,8 @@ export function ChatPanel({
   onRemoveWatchlist,
   onAskAboutStock,
   stocksReady,
+  hasApiKey,
+  onOpenApiKeyModal,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -80,6 +85,10 @@ export function ChatPanel({
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (!hasApiKey) {
+      onOpenApiKeyModal();
+      return;
+    }
     const trimmed = input.trim();
     if (!trimmed || loading || !stocksReady) return;
     setInput("");
@@ -146,7 +155,13 @@ export function ChatPanel({
                   key={item.title}
                   type="button"
                   disabled={loading || !stocksReady}
-                  onClick={() => void onSend(item.prompt)}
+                  onClick={() => {
+                    if (!hasApiKey) {
+                      onOpenApiKeyModal();
+                      return;
+                    }
+                    void onSend(item.prompt);
+                  }}
                   className="group rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 transition-all hover:border-[#1E3A5F]/40 hover:bg-white hover:shadow-sm disabled:opacity-50"
                 >
                   <div className="text-sm font-semibold text-slate-800 group-hover:text-[#1E3A5F]">
@@ -278,6 +293,25 @@ export function ChatPanel({
         onSubmit={(e) => void handleSubmit(e)}
         className="border-t border-slate-200 bg-white px-3 py-3 sm:px-4"
       >
+        {!hasApiKey && (
+          <div className="mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-[#FFFBEB] px-3.5 py-2 text-xs text-[#92400E]">
+            <div className="flex items-center gap-2 min-w-0">
+              <KeyRound className="h-4 w-4 shrink-0" />
+              <span className="leading-snug">
+                チャットを利用するには、画面右上の「APIキー設定」からご自身の
+                Gemini API キーを設定してください。
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenApiKeyModal}
+              className="shrink-0 rounded-lg bg-[#1E3A5F] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#162C49]"
+            >
+              APIキーを設定する
+            </button>
+          </div>
+        )}
+
         <div className="mx-auto flex max-w-3xl items-end gap-2">
           <textarea
             ref={textareaRef}

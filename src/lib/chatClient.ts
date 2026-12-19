@@ -1,6 +1,7 @@
 "use client";
 
 import type { Content } from "@google/genai";
+import { getStoredApiKey, getStoredModel } from "./apiKeyStorage";
 import { getAllCachedStocks } from "./db";
 import { executeScreening, normalizeCriteria } from "./screener";
 import type { CriteriaBadge, ScreeningCriteria, Stock } from "@/types/stock";
@@ -82,9 +83,21 @@ async function postChatApi(
   contents: Content[],
   profile: UserProfile | null
 ): Promise<ApiFunctionCallResponse | ApiTextResponse> {
+  const apiKey = getStoredApiKey();
+  if (!apiKey) {
+    throw new Error(
+      "Gemini APIキーが未設定です。画面右上の「APIキー設定」からご自身のキーを入力してください。"
+    );
+  }
+  const model = getStoredModel();
+
   const res = await fetch("/api/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-gemini-api-key": apiKey,
+      "x-gemini-model": model,
+    },
     body: JSON.stringify({ contents, profile }),
   });
 
