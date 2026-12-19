@@ -25,6 +25,7 @@ import {
 } from "@/types/user";
 import { ApiKeyModal } from "./ApiKeyModal";
 import { ChatPanel } from "./ChatPanel";
+import { DriveSyncSection } from "./DriveSyncSection";
 import { Header, type ActiveTab } from "./Header";
 import { ProfilePanel } from "./ProfilePanel";
 import { WatchlistPanel } from "./WatchlistPanel";
@@ -317,6 +318,7 @@ export function MeigaraNaviApp() {
                   profile={profile ?? null}
                   onSaveProfile={handleSaveProfile}
                 />
+                <DriveSyncSection />
               </div>
             </div>
           </aside>

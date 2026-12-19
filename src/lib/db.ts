@@ -107,7 +107,9 @@ export async function getOrCreateProfile(): Promise<UserProfile> {
     return existing;
   }
   const initial = createDefaultProfile();
-  initial.updatedAt = Date.now();
+  // 未編集の初期プロフィールであることを示すため updatedAt: 0 のまま保存する。
+  // 別端末で Google Drive から復元する際、updatedAt ベースの LWW マージで
+  // 保存済みリモートプロフィールに正しく置き換えられるようにするため。
   await db.profile.put(initial);
   return initial;
 }
