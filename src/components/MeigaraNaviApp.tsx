@@ -9,13 +9,13 @@ import {
   addChatMessage,
   clearChatMessages,
   db,
-  ensureStocksLoaded,
   getOrCreateProfile,
   removeWatchlistItem,
   saveProfile,
   updateWatchlistReason,
   upsertWatchlistItem,
 } from "@/lib/db";
+import { syncStockCache, type StockSyncStatus } from "@/lib/stockSource";
 import type { Stock } from "@/types/stock";
 import {
   DEFAULT_PROFILE_ID,
@@ -28,6 +28,7 @@ import { ChatPanel } from "./ChatPanel";
 import { DriveSyncSection } from "./DriveSyncSection";
 import { Header, type ActiveTab } from "./Header";
 import { ProfilePanel } from "./ProfilePanel";
+import { StockDataSourceSection } from "./StockDataSourceSection";
 import { WatchlistPanel } from "./WatchlistPanel";
 
 export function MeigaraNaviApp() {
@@ -35,14 +36,19 @@ export function MeigaraNaviApp() {
   const [desktopSideTab, setDesktopSideTab] = useState<"watchlist" | "profile">(
     "watchlist"
   );
-  const [stockCount, setStockCount] = useState(0);
+  const [stockSyncStatus, setStockSyncStatus] = useState<StockSyncStatus | null>(
+    null
+  );
   const [stocksLoading, setStocksLoading] = useState(true);
+  const [stocksSyncing, setStocksSyncing] = useState(false);
   const [stocksError, setStocksError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [statusText, setStatusText] = useState("");
   const [chatError, setChatError] = useState<string | null>(null);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
+
+  const stockCount = stockSyncStatus?.count ?? 0;
 
   // IndexedDB からのリアクティブ購読
   const messages = useLiveQuery(
@@ -75,19 +81,19 @@ export function MeigaraNaviApp() {
     return map;
   }, [watchlistItems]);
 
-  // 初回アクセス時に銘柄データJSONを IndexedDB へキャッシュし、初期プロフィールを作成
+  // 初回アクセス時に Fin-core / ローカルサンプルから銘柄データを同期し、初期プロフィールを作成
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const [loaded] = await Promise.all([
-          ensureStocksLoaded(),
+          syncStockCache({ force: false }),
           getOrCreateProfile(),
         ]);
         if (!active) return;
-        setStockCount(loaded.count);
+        setStockSyncStatus(loaded);
         setHasApiKey(Boolean(getStoredApiKey()));
-        setStocksError(null);
+        setStocksError(loaded.count === 0 ? loaded.error ?? null : null);
       } catch (err) {
         if (!active) return;
         setStocksError(
@@ -104,6 +110,39 @@ export function MeigaraNaviApp() {
       active = false;
     };
   }, []);
+
+  const handleSyncStocks = useCallback(
+    async (force: boolean): Promise<StockSyncStatus | null> => {
+      if (stocksSyncing) return null;
+      setStocksSyncing(true);
+      try {
+        const result = await syncStockCache({ force });
+        setStockSyncStatus(result);
+        setStocksError(result.count === 0 ? result.error ?? null : null);
+        return result;
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "銘柄データの同期に失敗しました。";
+        setStocksError(message);
+        return {
+          source: stockSyncStatus?.source ?? "local_fallback",
+          configured: stockSyncStatus?.configured ?? false,
+          count: stockSyncStatus?.count ?? 0,
+          version: stockSyncStatus?.version ?? null,
+          dataDate: stockSyncStatus?.dataDate ?? null,
+          syncedAt: stockSyncStatus?.syncedAt ?? null,
+          fromCache: true,
+          usedFallback: true,
+          error: message,
+        };
+      } finally {
+        setStocksSyncing(false);
+      }
+    },
+    [stockSyncStatus, stocksSyncing]
+  );
 
   const handleSend = useCallback(
     async (text: string) => {
@@ -215,10 +254,14 @@ export function MeigaraNaviApp() {
     <div className="flex min-h-dvh flex-col bg-[#F8FAFC]">
       <Header
         stockCount={stockCount}
+        stockSource={stockSyncStatus?.source ?? "local_fallback"}
+        stockDataDate={stockSyncStatus?.dataDate ?? null}
         watchlistCount={watchlistItems.length}
         activeTab={activeTab}
         onSelectTab={handleSelectMobileTab}
         stocksLoading={stocksLoading}
+        stocksSyncing={stocksSyncing}
+        onSyncStocks={() => void handleSyncStocks(true)}
         hasApiKey={hasApiKey}
         onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
       />
@@ -317,6 +360,11 @@ export function MeigaraNaviApp() {
                   key={profile?.updatedAt ?? 0}
                   profile={profile ?? null}
                   onSaveProfile={handleSaveProfile}
+                />
+                <StockDataSourceSection
+                  status={stockSyncStatus}
+                  syncing={stocksSyncing}
+                  onSync={handleSyncStocks}
                 />
                 <DriveSyncSection />
               </div>
