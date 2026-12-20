@@ -127,12 +127,14 @@ function inferDefaultSort(criteria: ScreeningCriteria): {
 }
 
 function matchesNumericRange(
-  value: number | null,
+  value: number | null | undefined,
   min?: number,
   max?: number
 ): boolean {
   if (min === undefined && max === undefined) return true;
-  if (value === null || !Number.isFinite(value)) return false;
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return false;
+  }
   if (min !== undefined && value < min) return false;
   if (max !== undefined && value > max) return false;
   return true;
@@ -269,10 +271,16 @@ export function executeScreening(
   const marketQuery = criteria.market?.toLowerCase();
 
   const filtered = stocks.filter((stock) => {
-    if (sectorQuery && !stock.sector.toLowerCase().includes(sectorQuery)) {
+    if (
+      sectorQuery &&
+      !(stock.sector ?? "").toLowerCase().includes(sectorQuery)
+    ) {
       return false;
     }
-    if (marketQuery && !stock.market.toLowerCase().includes(marketQuery)) {
+    if (
+      marketQuery &&
+      !(stock.market ?? "").toLowerCase().includes(marketQuery)
+    ) {
       return false;
     }
     if (!matchesNumericRange(stock.price, criteria.minPrice, criteria.maxPrice)) {
@@ -314,10 +322,12 @@ export function executeScreening(
   const sorted = [...filtered].sort((a, b) => {
     const valA = a[sortBy];
     const valB = b[sortBy];
+    const hasA = isFiniteNumber(valA);
+    const hasB = isFiniteNumber(valB);
 
-    if (valA === null && valB === null) return 0;
-    if (valA === null) return 1;
-    if (valB === null) return -1;
+    if (!hasA && !hasB) return 0;
+    if (!hasA) return 1;
+    if (!hasB) return -1;
 
     return sortOrder === "asc" ? valA - valB : valB - valA;
   });

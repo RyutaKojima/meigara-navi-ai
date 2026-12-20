@@ -41,8 +41,8 @@ export interface WatchlistItem {
   stockCode: string;
   stockName: string;
   sector: string;
-  priceAtSave: number;
-  dividendYieldAtSave: number;
+  priceAtSave: number | null;
+  dividendYieldAtSave: number | null;
   reason: string;
   tags: string[];
   createdAt: number;
