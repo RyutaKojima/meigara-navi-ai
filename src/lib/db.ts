@@ -12,8 +12,8 @@ import {
 
 export const DB_NAME = "meigara-navi-ai";
 export const STOCKS_CACHE_VERSION = "2026-12-19-v1";
-const STOCKS_VERSION_STORAGE_KEY = "meigara-navi-ai:stocks-version";
-const STOCKS_UPDATED_AT_STORAGE_KEY = "meigara-navi-ai:stocks-cached-at";
+export const STOCKS_VERSION_STORAGE_KEY = "meigara-navi-ai:stocks-version";
+export const STOCKS_UPDATED_AT_STORAGE_KEY = "meigara-navi-ai:stocks-cached-at";
 
 export class MeigaraNaviDB extends Dexie {
   stocks!: EntityTable<Stock, "id">;
