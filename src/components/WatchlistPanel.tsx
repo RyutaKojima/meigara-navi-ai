@@ -91,10 +91,15 @@ export function WatchlistPanel({
               </div>
               <div className="shrink-0 text-right tabular-nums">
                 <div className="text-xs font-bold text-slate-900">
-                  ¥{item.priceAtSave.toLocaleString("ja-JP")}
+                  {item.priceAtSave !== null && Number.isFinite(item.priceAtSave)
+                    ? `¥${item.priceAtSave.toLocaleString("ja-JP")}`
+                    : "—"}
                 </div>
                 <div className="text-[10px] font-semibold text-[#0D9488]">
-                  配当 {item.dividendYieldAtSave.toFixed(2)}%
+                  {item.dividendYieldAtSave !== null &&
+                  Number.isFinite(item.dividendYieldAtSave)
+                    ? `配当 ${item.dividendYieldAtSave.toFixed(2)}%`
+                    : "配当 —"}
                 </div>
               </div>
             </div>

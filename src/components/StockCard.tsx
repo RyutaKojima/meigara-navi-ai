@@ -72,7 +72,11 @@ export function StockCard({
     }
   };
 
-  const isHighYield = stock.dividendYield >= 3.5;
+  const hasPrice = stock.price !== null && Number.isFinite(stock.price);
+  const isHighYield =
+    stock.dividendYield !== null &&
+    Number.isFinite(stock.dividendYield) &&
+    stock.dividendYield >= 3.5;
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-md">
@@ -82,12 +86,16 @@ export function StockCard({
             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
               {stock.code}
             </span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-              {stock.market}
-            </span>
-            <span className="text-[11px] text-slate-500 truncate">
-              {stock.sector}
-            </span>
+            {stock.market && (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                {stock.market}
+              </span>
+            )}
+            {stock.sector && (
+              <span className="text-[11px] text-slate-500 truncate">
+                {stock.sector}
+              </span>
+            )}
           </div>
           <h3 className="mt-1 truncate text-sm font-bold text-slate-900">
             {stock.name}
@@ -96,17 +104,21 @@ export function StockCard({
 
         <div className="text-right shrink-0">
           <div className="text-sm font-bold text-slate-900 tabular-nums">
-            ¥{stock.price.toLocaleString("ja-JP")}
+            {hasPrice ? `¥${stock.price!.toLocaleString("ja-JP")}` : "—"}
           </div>
-          <div className="text-[10px] text-slate-400 tabular-nums">
-            100株 ¥{(stock.price * 100).toLocaleString("ja-JP")}
-          </div>
+          {hasPrice && (
+            <div className="text-[10px] text-slate-400 tabular-nums">
+              100株 ¥{(stock.price! * 100).toLocaleString("ja-JP")}
+            </div>
+          )}
         </div>
       </div>
 
-      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-600">
-        {stock.description}
-      </p>
+      {stock.description && (
+        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-600">
+          {stock.description}
+        </p>
+      )}
 
       <dl className="mt-3 grid grid-cols-3 gap-x-2 gap-y-2 rounded-lg bg-slate-50 p-2.5 text-center">
         <div>
