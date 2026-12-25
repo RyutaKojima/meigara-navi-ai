@@ -1,3 +1,4 @@
+import { normalizeSearchText, normalizeStockCode } from "./proposalEngine";
 import type {
   CriteriaBadge,
   ScreeningCriteria,
@@ -9,6 +10,7 @@ import type {
 const DEFAULT_LIMIT = 6;
 const MAX_LIMIT = 10;
 const MIN_LIMIT = 1;
+const MAX_KEYWORDS = 8;
 
 const SORT_FIELD_LABELS: Record<SortableStockField, string> = {
   price: "株価",
@@ -29,6 +31,45 @@ function toOptionalNumber(value: unknown): number | undefined {
   if (value === null || value === undefined || value === "") return undefined;
   const num = Number(value);
   return Number.isFinite(num) ? num : undefined;
+}
+
+function toOptionalKeywords(value: unknown): string[] | undefined {
+  let parts: string[] = [];
+  if (Array.isArray(value)) {
+    parts = value.filter((item): item is string => typeof item === "string");
+  } else if (typeof value === "string" && value.trim()) {
+    parts = value.split(/[,、\n]+/);
+  } else {
+    return undefined;
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of parts) {
+    const cleaned = part.trim();
+    if (!cleaned) continue;
+    const key = normalizeSearchText(cleaned);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(cleaned);
+    if (result.length >= MAX_KEYWORDS) break;
+  }
+
+  return result.length > 0 ? result : undefined;
+}
+
+function toOptionalExcludeCodes(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const normalized = normalizeStockCode(item);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    result.push(normalized);
+  }
+  return result.length > 0 ? result : undefined;
 }
 
 const VALID_SORT_FIELDS = new Set<SortableStockField>([
@@ -83,6 +124,8 @@ export function normalizeCriteria(
     minEquityRatio: toOptionalNumber(raw.minEquityRatio),
     maxEquityRatio: toOptionalNumber(raw.maxEquityRatio),
     minRevenueGrowth: toOptionalNumber(raw.minRevenueGrowth),
+    keywords: toOptionalKeywords(raw.keywords),
+    excludeCodes: toOptionalExcludeCodes(raw.excludeCodes),
     sortBy,
     sortOrder,
     limit: toOptionalNumber(raw.limit),
@@ -240,6 +283,20 @@ export function formatCriteriaBadges(
     });
   }
 
+  if (criteria.keywords && criteria.keywords.length > 0) {
+    badges.push({
+      label: "キーワード",
+      value: criteria.keywords.join("・"),
+    });
+  }
+
+  if (criteria.excludeCodes && criteria.excludeCodes.length > 0) {
+    badges.push({
+      label: "除外",
+      value: `${criteria.excludeCodes.length}銘柄`,
+    });
+  }
+
   const { sortBy, sortOrder } = inferDefaultSort(criteria);
   badges.push({
     label: "並び順",
@@ -269,8 +326,17 @@ export function executeScreening(
 
   const sectorQuery = criteria.sector?.toLowerCase();
   const marketQuery = criteria.market?.toLowerCase();
+  const excludeSet = new Set(
+    (criteria.excludeCodes ?? []).map((code) => normalizeStockCode(code))
+  );
+  const keywordQueries = (criteria.keywords ?? [])
+    .map((kw) => normalizeSearchText(kw))
+    .filter((kw) => kw.length > 0);
 
   const filtered = stocks.filter((stock) => {
+    if (excludeSet.size > 0 && excludeSet.has(normalizeStockCode(stock.code))) {
+      return false;
+    }
     if (
       sectorQuery &&
       !(stock.sector ?? "").toLowerCase().includes(sectorQuery)
@@ -282,6 +348,14 @@ export function executeScreening(
       !(stock.market ?? "").toLowerCase().includes(marketQuery)
     ) {
       return false;
+    }
+    if (keywordQueries.length > 0) {
+      const searchable = normalizeSearchText(
+        `${stock.code} ${stock.name} ${stock.sector ?? ""} ${stock.description ?? ""}`
+      );
+      if (!keywordQueries.some((kw) => searchable.includes(kw))) {
+        return false;
+      }
     }
     if (!matchesNumericRange(stock.price, criteria.minPrice, criteria.maxPrice)) {
       return false;

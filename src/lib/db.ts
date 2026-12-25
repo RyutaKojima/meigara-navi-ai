@@ -142,6 +142,7 @@ export async function addChatMessage(
     screeningBadges: message.screeningBadges,
     screeningResults: message.screeningResults,
     totalMatched: message.totalMatched,
+    aiProposal: message.aiProposal,
     createdAt: now,
     updatedAt: now,
   };

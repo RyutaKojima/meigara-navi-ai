@@ -1,14 +1,54 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI, type Content } from "@google/genai";
 import { buildSystemPrompt } from "@/lib/systemPrompt";
-import { screenStocksDeclaration } from "@/lib/tools";
-import type { UserProfile } from "@/types/user";
+import { ALL_STOCK_TOOLS } from "@/lib/tools";
+import type { StockDataSource } from "@/types/finCore";
+import type {
+  ChatMode,
+  UserProfile,
+  WatchlistContextItem,
+} from "@/types/user";
 
 const DEFAULT_MODEL = "gemini-2.5-flash";
 
 interface ChatApiRequestBody {
   contents?: Content[];
   profile?: UserProfile | null;
+  watchlist?: WatchlistContextItem[];
+  mode?: ChatMode;
+  stockCount?: number;
+  stockSource?: StockDataSource;
+}
+
+function normalizeMode(raw: unknown): ChatMode {
+  if (raw === "proposal" || raw === "screening" || raw === "auto") {
+    return raw;
+  }
+  return "auto";
+}
+
+function normalizeStockSource(raw: unknown): StockDataSource {
+  return raw === "fin-core" ? "fin-core" : "local_fallback";
+}
+
+function normalizeWatchlist(raw: unknown): WatchlistContextItem[] {
+  if (!Array.isArray(raw)) return [];
+  const items: WatchlistContextItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Partial<WatchlistContextItem>;
+    if (typeof item.stockCode !== "string" || typeof item.stockName !== "string") {
+      continue;
+    }
+    items.push({
+      stockCode: item.stockCode.trim(),
+      stockName: item.stockName.trim(),
+      sector: typeof item.sector === "string" ? item.sector.trim() : "",
+      reason: typeof item.reason === "string" ? item.reason.trim() : "",
+    });
+    if (items.length >= 20) break;
+  }
+  return items;
 }
 
 export async function POST(request: Request) {
@@ -47,14 +87,25 @@ export async function POST(request: Request) {
   const model = rawModel.replace(/^models\//, "") || DEFAULT_MODEL;
   const isGemini4ThinkingModel = model.startsWith("gemini-4-");
 
+  const systemInstruction = buildSystemPrompt({
+    profile: body.profile ?? null,
+    watchlist: normalizeWatchlist(body.watchlist),
+    mode: normalizeMode(body.mode),
+    stockCount:
+      typeof body.stockCount === "number" && Number.isFinite(body.stockCount)
+        ? body.stockCount
+        : undefined,
+    stockSource: normalizeStockSource(body.stockSource),
+  });
+
   try {
     const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
       model,
       contents: body.contents,
       config: {
-        systemInstruction: buildSystemPrompt(body.profile),
-        tools: [{ functionDeclarations: [screenStocksDeclaration] }],
+        systemInstruction,
+        tools: [{ functionDeclarations: ALL_STOCK_TOOLS }],
         ...(isGemini4ThinkingModel ? {} : { temperature: 0.4 }),
       },
     });
@@ -63,15 +114,14 @@ export async function POST(request: Request) {
     const functionCalls = response.functionCalls;
 
     if (functionCalls && functionCalls.length > 0) {
-      const firstCall = functionCalls[0];
       return NextResponse.json({
-        type: "function_call",
+        type: "function_calls",
         model,
-        functionCall: {
-          id: firstCall.id,
-          name: firstCall.name ?? "",
-          args: firstCall.args ?? {},
-        },
+        functionCalls: functionCalls.map((call) => ({
+          id: call.id,
+          name: call.name ?? "",
+          args: (call.args as Record<string, unknown> | undefined) ?? {},
+        })),
         modelContent: candidateContent,
       });
     }

@@ -61,6 +61,8 @@ export interface ScreeningCriteria {
   minEquityRatio?: number;
   maxEquityRatio?: number;
   minRevenueGrowth?: number;
+  keywords?: string[];
+  excludeCodes?: string[];
   sortBy?: SortableStockField;
   sortOrder?: "asc" | "desc";
   limit?: number;
@@ -76,4 +78,36 @@ export interface ScreeningResult {
   totalMatched: number;
   criteria: ScreeningCriteria;
   badges: CriteriaBadge[];
+}
+
+export interface StockProposalItem {
+  code: string;
+  name: string;
+  sector: string;
+  /** DB収録時は実データでハイドレート。未収録時は null */
+  stock: Stock | null;
+  inDatabase: boolean;
+  /** 一言の着眼点・ポジション要約 */
+  headline: string;
+  /** ユーザー要望・投資方針・ウォッチリストとの接点 */
+  fitReason: string;
+  /** 定性面の強み・競争優位性 */
+  qualitativeStrengths: string[];
+  /** DBの定量指標を事業・業種文脈で読み解く解説 */
+  quantitativeReading: string;
+  /** 懸念点・反論視点・シナリオ崩れの条件 */
+  risksAndCounterpoints: string[];
+  /** 決算短信・IRで確認すべき具体的チェックポイント */
+  checkpoints: string[];
+  /** 定性タグ（2〜4個） */
+  tags: string[];
+  /** ウォッチリスト保存用の初期メモ案 */
+  watchlistMemoDraft: string;
+}
+
+export interface AiProposalBundle {
+  title: string;
+  summary: string;
+  selectionAxes: string[];
+  proposals: StockProposalItem[];
 }
