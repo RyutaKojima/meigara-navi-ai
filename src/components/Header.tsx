@@ -58,7 +58,7 @@ export function Header({
               銘柄ナビAI
             </h1>
             <p className="hidden truncate text-[11px] text-slate-500 sm:block">
-              対話で投資軸を整理する日本株スクリーニング・ナビ
+              定量スクリーニング × AI個別銘柄分析ナビ
             </p>
           </div>
         </div>

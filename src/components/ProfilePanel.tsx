@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Save } from "lucide-react";
+import { Check, Save, Sparkles } from "lucide-react";
 import {
   INVESTMENT_HORIZON_LABELS,
   PRIORITY_OPTIONS,
@@ -16,9 +16,14 @@ interface ProfilePanelProps {
   onSaveProfile: (
     updates: Omit<UserProfile, "id" | "updatedAt">
   ) => Promise<void>;
+  onAskProposalFromProfile?: () => void;
 }
 
-export function ProfilePanel({ profile, onSaveProfile }: ProfilePanelProps) {
+export function ProfilePanel({
+  profile,
+  onSaveProfile,
+  onAskProposalFromProfile,
+}: ProfilePanelProps) {
   const [riskTolerance, setRiskTolerance] = useState<RiskTolerance>(
     profile?.riskTolerance ?? "medium"
   );
@@ -38,20 +43,36 @@ export function ProfilePanel({ profile, onSaveProfile }: ProfilePanelProps) {
     );
   };
 
+  const persistCurrentProfile = async () => {
+    await onSaveProfile({
+      riskTolerance,
+      investmentHorizon,
+      priorities,
+      budgetNote: budgetNote.trim(),
+      freeNote: freeNote.trim(),
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setSavedNotice(false);
     try {
-      await onSaveProfile({
-        riskTolerance,
-        investmentHorizon,
-        priorities,
-        budgetNote: budgetNote.trim(),
-        freeNote: freeNote.trim(),
-      });
+      await persistCurrentProfile();
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2500);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAskProposal = async () => {
+    if (!onAskProposalFromProfile || saving) return;
+    setSaving(true);
+    setSavedNotice(false);
+    try {
+      await persistCurrentProfile();
+      onAskProposalFromProfile();
     } finally {
       setSaving(false);
     }
@@ -192,6 +213,18 @@ export function ProfilePanel({ profile, onSaveProfile }: ProfilePanelProps) {
           </>
         )}
       </button>
+
+      {onAskProposalFromProfile && (
+        <button
+          type="button"
+          onClick={() => void handleAskProposal()}
+          disabled={saving}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0D9488]/35 bg-[#F0FDFA] px-4 py-2.5 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-[#CCFBF1]/70 disabled:opacity-50"
+        >
+          <Sparkles className="h-4 w-4 shrink-0" />
+          <span>この方針でAIに個別銘柄を提案してもらう</span>
+        </button>
+      )}
     </form>
   );
 }

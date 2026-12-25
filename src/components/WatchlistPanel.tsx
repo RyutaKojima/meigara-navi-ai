@@ -6,6 +6,7 @@ import {
   Check,
   MessageCircle,
   Pencil,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -16,6 +17,7 @@ interface WatchlistPanelProps {
   onUpdateReason: (id: string, reason: string) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   onAskAboutWatchlistItem: (item: WatchlistItem) => void;
+  onAskComplementary?: () => void;
 }
 
 export function WatchlistPanel({
@@ -23,6 +25,7 @@ export function WatchlistPanel({
   onUpdateReason,
   onRemove,
   onAskAboutWatchlistItem,
+  onAskComplementary,
 }: WatchlistPanelProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -53,7 +56,7 @@ export function WatchlistPanel({
           ウォッチリストは空です
         </h3>
         <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-          チャットの検索結果に表示された銘柄カードの「ウォッチ保存」を押すと、選定理由メモと一緒にここへ保存されます。
+          チャットの検索結果やAI提案カードの「ウォッチ保存」を押すと、選定理由メモやタグと一緒にここへ保存されます。
         </p>
       </div>
     );
@@ -67,6 +70,17 @@ export function WatchlistPanel({
           {items.length}件
         </span>
       </div>
+
+      {onAskComplementary && (
+        <button
+          type="button"
+          onClick={onAskComplementary}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0D9488]/30 bg-[#F0FDFA] px-3 py-2 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-[#CCFBF1]/70"
+        >
+          <Sparkles className="h-3.5 w-3.5 shrink-0" />
+          <span>偏りを分析し、補完銘柄をAI提案</span>
+        </button>
+      )}
 
       {items.map((item) => {
         const isEditing = editingId === item.id;
@@ -103,6 +117,19 @@ export function WatchlistPanel({
                 </div>
               </div>
             </div>
+
+            {item.tags && item.tags.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {item.tags.map((tag, idx) => (
+                  <span
+                    key={`${tag}-${idx}`}
+                    className="rounded-full border border-[#0D9488]/25 bg-[#F0FDFA] px-2 py-0.5 text-[10px] font-medium text-[#0F766E]"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {isEditing ? (
               <div className="mt-2.5 space-y-2">

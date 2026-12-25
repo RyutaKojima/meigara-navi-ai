@@ -1,7 +1,20 @@
-import type { CriteriaBadge, ScreeningCriteria, Stock } from "./stock";
+import type {
+  AiProposalBundle,
+  CriteriaBadge,
+  ScreeningCriteria,
+  Stock,
+} from "./stock";
 
 export type RiskTolerance = "low" | "medium" | "high";
 export type InvestmentHorizon = "short" | "medium" | "long";
+export type ChatMode = "auto" | "proposal" | "screening";
+
+export interface WatchlistContextItem {
+  stockCode: string;
+  stockName: string;
+  sector: string;
+  reason: string;
+}
 
 export interface UserProfile {
   /** 固定ID（単一ユーザー構成のため "default"） */
@@ -31,6 +44,7 @@ export interface ChatMessageRecord {
   screeningBadges?: CriteriaBadge[];
   screeningResults?: Stock[];
   totalMatched?: number;
+  aiProposal?: AiProposalBundle;
   createdAt: number;
   updatedAt: number;
 }
