@@ -20,7 +20,9 @@ import type { Stock } from "@/types/stock";
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_SESSION_ID,
+  type ChatMode,
   type UserProfile,
+  type WatchlistContextItem,
   type WatchlistItem,
 } from "@/types/user";
 import { ApiKeyModal } from "./ApiKeyModal";
@@ -36,6 +38,7 @@ export function MeigaraNaviApp() {
   const [desktopSideTab, setDesktopSideTab] = useState<"watchlist" | "profile">(
     "watchlist"
   );
+  const [chatMode, setChatMode] = useState<ChatMode>("auto");
   const [stockSyncStatus, setStockSyncStatus] = useState<StockSyncStatus | null>(
     null
   );
@@ -49,6 +52,7 @@ export function MeigaraNaviApp() {
   const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
 
   const stockCount = stockSyncStatus?.count ?? 0;
+  const stockSource = stockSyncStatus?.source ?? "local_fallback";
 
   // IndexedDB からのリアクティブ購読
   const messages = useLiveQuery(
@@ -80,6 +84,17 @@ export function MeigaraNaviApp() {
     }
     return map;
   }, [watchlistItems]);
+
+  const watchlistContext = useMemo<WatchlistContextItem[]>(
+    () =>
+      watchlistItems.slice(0, 20).map((item) => ({
+        stockCode: item.stockCode,
+        stockName: item.stockName,
+        sector: item.sector,
+        reason: item.reason,
+      })),
+    [watchlistItems]
+  );
 
   // 初回アクセス時に Fin-core / ローカルサンプルから銘柄データを同期し、初期プロフィールを作成
   useEffect(() => {
@@ -145,7 +160,7 @@ export function MeigaraNaviApp() {
   );
 
   const handleSend = useCallback(
-    async (text: string) => {
+    async (text: string, options?: { modeOverride?: ChatMode }) => {
       if (sending) return;
       if (!getStoredApiKey()) {
         setHasApiKey(false);
@@ -164,10 +179,16 @@ export function MeigaraNaviApp() {
           content: text,
         });
 
+        const latestProfile =
+          (await db.profile.get(DEFAULT_PROFILE_ID)) ?? profile ?? null;
+
         const result = await runChatTurn({
           history: historySnapshot,
           userText: text,
-          profile: profile ?? null,
+          profile: latestProfile,
+          watchlist: watchlistContext,
+          mode: options?.modeOverride ?? chatMode,
+          stockSource,
           onStatusChange: setStatusText,
         });
 
@@ -178,6 +199,7 @@ export function MeigaraNaviApp() {
           screeningBadges: result.screeningBadges,
           screeningResults: result.screeningResults,
           totalMatched: result.totalMatched,
+          aiProposal: result.aiProposal,
         });
       } catch (err) {
         setChatError(
@@ -190,7 +212,7 @@ export function MeigaraNaviApp() {
         setStatusText("");
       }
     },
-    [messages, profile, sending]
+    [chatMode, messages, profile, sending, stockSource, watchlistContext]
   );
 
   const handleClearChat = useCallback(async () => {
@@ -199,10 +221,11 @@ export function MeigaraNaviApp() {
   }, []);
 
   const handleSaveWatchlist = useCallback(
-    async (stock: Stock, reason: string) => {
-      await upsertWatchlistItem(stock, reason);
+    async (stock: Stock, reason: string, tags?: string[]) => {
+      const existing = watchlistMap.get(`stock-${stock.code}`);
+      await upsertWatchlistItem(stock, reason, tags ?? existing?.tags ?? []);
     },
-    []
+    [watchlistMap]
   );
 
   const handleUpdateWatchlistReason = useCallback(
@@ -226,18 +249,44 @@ export function MeigaraNaviApp() {
   const handleAskAboutStock = useCallback(
     (stock: Stock) => {
       void handleSend(
-        `${stock.name}（${stock.code}）について、現在の指標から見える強みと、数値だけでは見えない懸念点・リスク、決算で確認すべきポイントを初心者向けに教えてください。`
+        `${stock.name}（${stock.code}）について、現在の指標から見える強みと、ビジネスモデル上の競争優位性、数値だけでは見えない懸念点・反論視点、決算で確認すべきポイントを詳しく教えてください。`,
+        { modeOverride: "proposal" }
       );
     },
     [handleSend]
   );
+
+  const handleCompareStock = useCallback(
+    (stock: Stock) => {
+      void handleSend(
+        `${stock.name}（${stock.code}）について、同業他社または対照的なビジネスモデルを持つ候補銘柄と比較しながら、定性面の強み・弱みと定量指標の違い、どちらの観点で注目しやすいかを整理してください。`,
+        { modeOverride: "proposal" }
+      );
+    },
+    [handleSend]
+  );
+
+  const handleAskProposalFromProfile = useCallback(() => {
+    void handleSend(
+      "設定した投資方針プロフィールと現在のウォッチリストを踏まえて、定性的な強みや分散効果も含めた個別・詳細な銘柄候補を3社提案してください。",
+      { modeOverride: "proposal" }
+    );
+  }, [handleSend]);
+
+  const handleAskComplementaryFromWatchlist = useCallback(() => {
+    void handleSend(
+      "現在のウォッチリストに保存している銘柄の業種・リスク・収益構造の偏りを分析し、既保存銘柄とは異なる強みで補完し合える候補銘柄を定性×定量の視点から2〜3社提案してください。",
+      { modeOverride: "proposal" }
+    );
+  }, [handleSend]);
 
   const handleAskAboutWatchlistItem = useCallback(
     (item: WatchlistItem) => {
       void handleSend(
         `ウォッチリストに保存した ${item.stockName}（${item.stockCode}）の${
           item.reason ? `「${item.reason}」という視点も含めて、` : ""
-        }確認すべきリスクや決算の注目ポイントを整理してください。`
+        }定性面の競争優位性・確認すべきリスク・決算の注目ポイントを整理してください。`,
+        { modeOverride: "proposal" }
       );
     },
     [handleSend]
@@ -254,7 +303,7 @@ export function MeigaraNaviApp() {
     <div className="flex min-h-dvh flex-col bg-[#F8FAFC]">
       <Header
         stockCount={stockCount}
-        stockSource={stockSyncStatus?.source ?? "local_fallback"}
+        stockSource={stockSource}
         stockDataDate={stockSyncStatus?.dataDate ?? null}
         watchlistCount={watchlistItems.length}
         activeTab={activeTab}
@@ -286,11 +335,16 @@ export function MeigaraNaviApp() {
               loading={sending}
               statusText={statusText}
               errorText={chatError}
+              chatMode={chatMode}
+              onChangeChatMode={setChatMode}
+              stockCount={stockCount}
+              stockSource={stockSource}
               onSend={handleSend}
               onClearChat={handleClearChat}
               onSaveWatchlist={handleSaveWatchlist}
               onRemoveWatchlist={handleRemoveWatchlist}
               onAskAboutStock={handleAskAboutStock}
+              onCompareStock={handleCompareStock}
               stocksReady={!stocksLoading && stockCount > 0}
               hasApiKey={hasApiKey}
               onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
@@ -348,6 +402,7 @@ export function MeigaraNaviApp() {
                   onUpdateReason={handleUpdateWatchlistReason}
                   onRemove={handleRemoveWatchlist}
                   onAskAboutWatchlistItem={handleAskAboutWatchlistItem}
+                  onAskComplementary={handleAskComplementaryFromWatchlist}
                 />
               </div>
 
@@ -360,6 +415,7 @@ export function MeigaraNaviApp() {
                   key={profile?.updatedAt ?? 0}
                   profile={profile ?? null}
                   onSaveProfile={handleSaveProfile}
+                  onAskProposalFromProfile={handleAskProposalFromProfile}
                 />
                 <StockDataSourceSection
                   status={stockSyncStatus}
